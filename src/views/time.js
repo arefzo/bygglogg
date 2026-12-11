@@ -228,18 +228,18 @@ export function renderTime() {
                         <div class="report-actions">
                           ${
                             manager && report.status === 'inskickad'
-                              ? `<button class="btn btn-sm" data-approve="${report.id}">Godkänn</button>
-                                 <button class="btn btn-sm btn-danger" data-reject="${report.id}">Avvisa</button>`
+                              ? `<button class="btn btn-sm" data-approve="${esc(report.id)}">Godkänn</button>
+                                 <button class="btn btn-sm btn-danger" data-reject="${esc(report.id)}">Avvisa</button>`
                               : ''
                           }
                           ${
                             own && report.status === 'utkast'
-                              ? `<button class="btn btn-sm" data-submit="${report.id}">Skicka</button>`
+                              ? `<button class="btn btn-sm" data-submit="${esc(report.id)}">Skicka</button>`
                               : ''
                           }
                           ${
                             canEdit
-                              ? `<button class="btn btn-ghost btn-icon btn-sm" data-edit-report="${report.id}" title="Redigera" aria-label="Redigera rapport">
+                              ? `<button class="btn btn-ghost btn-icon btn-sm" data-edit-report="${esc(report.id)}" title="Redigera" aria-label="Redigera rapport">
                                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20h4L20 8l-4-4L4 16z"/><path d="m14.5 5.5 4 4"/></svg>
                                 </button>`
                               : ''
@@ -378,7 +378,7 @@ export function mountTime(root) {
     button.addEventListener('click', () =>
       newReport({
         date: button.dataset.dayAdd,
-        projectId: session.activeProjectId !== 'all' ? session.activeProjectId : projectIds[0],
+        projectId: projectIds.includes(session.activeProjectId) ? session.activeProjectId : projectIds[0],
       }),
     );
   });

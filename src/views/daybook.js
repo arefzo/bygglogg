@@ -118,7 +118,7 @@ function editorFields({ entry = null, projects, canPublish }) {
           ${projects
             .map(
               (project) =>
-                `<option value="${project.id}"${project.id === projectId ? ' selected' : ''}>${esc(
+                `<option value="${esc(project.id)}"${project.id === projectId ? ' selected' : ''}>${esc(
                   `${project.number} · ${project.name}`,
                 )}</option>`,
             )
@@ -179,10 +179,10 @@ function entryHtml(entry, { canWrite, canPublish, canComment }) {
         ${
           canWrite && !entry.locked
             ? `<span class="entry-actions">
-                <button class="btn btn-ghost btn-icon btn-sm" data-edit="${entry.id}" title="Redigera" aria-label="Redigera inlägg">
+                <button class="btn btn-ghost btn-icon btn-sm" data-edit="${esc(entry.id)}" title="Redigera" aria-label="Redigera inlägg">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20h4L20 8l-4-4L4 16z"/><path d="m14.5 5.5 4 4"/></svg>
                 </button>
-                <button class="btn btn-ghost btn-icon btn-sm" data-delete="${entry.id}" title="Ta bort" aria-label="Ta bort inlägg">
+                <button class="btn btn-ghost btn-icon btn-sm" data-delete="${esc(entry.id)}" title="Ta bort" aria-label="Ta bort inlägg">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 14h9l1-14"/></svg>
                 </button>
               </span>`
@@ -209,7 +209,7 @@ function entryHtml(entry, { canWrite, canPublish, canComment }) {
       }
       ${
         canComment
-          ? `<form class="comment-form" data-comment-form="${entry.id}">
+          ? `<form class="comment-form" data-comment-form="${esc(entry.id)}">
               <input class="input" name="comment" placeholder="Skriv en kommentar…" maxlength="240" aria-label="Kommentar" />
               <button class="btn btn-sm" type="submit">Skicka</button>
             </form>`
@@ -226,7 +226,7 @@ function entryHtml(entry, { canWrite, canPublish, canComment }) {
       </div>
       ${
         canWrite && !entry.locked
-          ? `<button type="button" class="btn btn-ghost btn-sm" data-photo-entry="${entry.id}" title="Lägg till foto" aria-label="Lägg till foto">${icon('camera', 14)} Foto</button>`
+          ? `<button type="button" class="btn btn-ghost btn-sm" data-photo-entry="${esc(entry.id)}" title="Lägg till foto" aria-label="Lägg till foto">${icon('camera', 14)} Foto</button>`
           : ''
       }
     </article>

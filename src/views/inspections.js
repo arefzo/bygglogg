@@ -64,7 +64,7 @@ function startDialog(preselectedTemplateId = null) {
           ${templates
             .map(
               (template) =>
-                `<option value="${template.id}"${template.id === selectedTemplate ? ' selected' : ''}>${esc(
+                `<option value="${esc(template.id)}"${template.id === selectedTemplate ? ' selected' : ''}>${esc(
                   template.name,
                 )} · ${template.items.length} punkter</option>`,
             )
@@ -77,8 +77,8 @@ function startDialog(preselectedTemplateId = null) {
           ${projects
             .map(
               (project) =>
-                `<option value="${project.id}"${
-                  project.id === (session.activeProjectId !== 'all' ? session.activeProjectId : projects[0].id)
+                `<option value="${esc(project.id)}"${
+                  project.id === (projects.some((p) => p.id === session.activeProjectId) ? session.activeProjectId : projects[0].id)
                     ? ' selected'
                     : ''
                 }>${esc(`${project.number} · ${project.name}`)}</option>`,
@@ -97,7 +97,7 @@ function startDialog(preselectedTemplateId = null) {
             .filter((member) => member.active && member.role !== 'klient')
             .map(
               (member) =>
-                `<option value="${member.id}"${member.id === user.id ? ' selected' : ''}>${esc(
+                `<option value="${esc(member.id)}"${member.id === user.id ? ' selected' : ''}>${esc(
                   member.name,
                 )}</option>`,
             )
@@ -170,7 +170,7 @@ export function renderInspections() {
           .map((inspection) => {
             const progress = inspectionProgress(inspection);
             const open = openDeviations(inspection).length;
-            return `<a class="admin-row" href="#/skyddsrond/${inspection.id}" style="text-decoration:none;color:inherit">
+            return `<a class="admin-row" href="#/skyddsrond/${esc(inspection.id)}" style="text-decoration:none;color:inherit">
               <span class="dot ${isFinished(inspection) ? 'ok' : open ? 'bad' : 'warn'}"></span>
               <div class="admin-row-main">
                 <strong>${esc(inspection.title)}</strong>
@@ -266,7 +266,7 @@ export function renderInspections() {
                     </div>
                     ${
                       can('startInspection', user)
-                        ? `<button class="btn btn-sm" data-start-template="${template.id}">Starta</button>`
+                        ? `<button class="btn btn-sm" data-start-template="${esc(template.id)}">Starta</button>`
                         : ''
                     }
                   </div>`,
@@ -287,7 +287,7 @@ export function renderInspections() {
                 ? deviations
                     .slice(0, 5)
                     .map(
-                      (item) => `<a class="entry" href="#/skyddsrond/${item.inspection.id}" style="display:block;text-decoration:none;color:inherit">
+                      (item) => `<a class="entry" href="#/skyddsrond/${esc(item.inspection.id)}" style="display:block;text-decoration:none;color:inherit">
                         <div class="entry-head">
                           ${badge('Avvikelse', 'bad')}
                           <span class="small muted">${esc(formatDate(item.inspection.date))}</span>
@@ -356,7 +356,7 @@ function deviationFields(item, inspection, readOnly) {
                   ${users
                     .map(
                       (member) =>
-                        `<option value="${member.id}"${
+                        `<option value="${esc(member.id)}"${
                           member.id === item.responsible ? ' selected' : ''
                         }>${esc(member.name)}</option>`,
                     )
@@ -393,7 +393,7 @@ function deviationFields(item, inspection, readOnly) {
       ${
         readOnly
           ? ''
-          : `<button type="button" class="btn btn-ghost btn-sm" data-photo-item="${item.id}" title="Lägg till foto" aria-label="Lägg till foto">${icon('camera', 14)} Foto</button>`
+          : `<button type="button" class="btn btn-ghost btn-sm" data-photo-item="${esc(item.id)}" title="Lägg till foto" aria-label="Lägg till foto">${icon('camera', 14)} Foto</button>`
       }
       ${
         readOnly
@@ -404,9 +404,9 @@ function deviationFields(item, inspection, readOnly) {
                 ${
                   item.resolved
                     ? ''
-                    : `<button type="button" class="btn btn-sm" data-resolve="${item.id}">Markera åtgärdad</button>`
+                    : `<button type="button" class="btn btn-sm" data-resolve="${esc(item.id)}">Markera åtgärdad</button>`
                 }
-                <button type="button" class="btn btn-sm btn-primary" data-save-deviation="${item.id}">Spara åtgärd</button>
+                <button type="button" class="btn btn-sm btn-primary" data-save-deviation="${esc(item.id)}">Spara åtgärd</button>
               </div>
             </div>`
       }
@@ -425,7 +425,7 @@ function checklistHtml(inspection, { canEdit, canSign }) {
       ${items
         .map((item) => {
           const deviation = item.result === 'avvikelse';
-          return `<div class="inspection-item" data-item="${item.id}">
+          return `<div class="inspection-item" data-item="${esc(item.id)}">
             <div class="inspection-item-head">
               <div class="inspection-label">${esc(item.label)}${
               item.ref

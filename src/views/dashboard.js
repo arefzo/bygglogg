@@ -189,7 +189,7 @@ export function renderDashboard() {
                       const open = inspection.items.filter(
                         (item) => item.result === 'avvikelse' && !item.resolved,
                       ).length;
-                      return `<a class="entry" href="#/skyddsrond/${inspection.id}" style="display:block;text-decoration:none;color:inherit">
+                      return `<a class="entry" href="#/skyddsrond/${esc(inspection.id)}" style="display:block;text-decoration:none;color:inherit">
                         <div class="entry-head">
                           <span class="dot ${open ? 'bad' : 'warn'}"></span>
                           <strong style="font-weight:600">${esc(inspection.title)}</strong>
