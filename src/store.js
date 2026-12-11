@@ -34,7 +34,9 @@ async function api(path, options = {}) {
   }
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(text || `Fel ${res.status}`);
+    let message = text;
+    try { message = JSON.parse(text)?.error || text; } catch { /* plain text */ }
+    throw new Error(message || `Fel ${res.status}`);
   }
   const result = await res.json();
   if (!['GET', 'HEAD'].includes((options.method ?? 'GET').toUpperCase())) {
@@ -72,6 +74,14 @@ async function refreshFromServer() {
   } finally {
     syncInFlight = false;
   }
+}
+
+// Fetch the latest snapshot now (used after uploads so the UI renders
+// server-confirmed data instead of guessing). Waits out an in-flight
+// poll first so the refresh is not silently dropped.
+export async function refreshState() {
+  while (syncInFlight) await new Promise((r) => window.setTimeout(r, 50));
+  await refreshFromServer();
 }
 
 function startSync() {
@@ -249,11 +259,18 @@ export function accessibleProjects(user = currentUser()) {
   return active.filter((p) => user.projectIds.includes(p.id));
 }
 
+// Pure selection logic: a chosen project narrows the scope only when
+// it is actually accessible; 'all'/unknown selections mean everything
+// accessible.
+export function scopeProjectsToSelection(projects, activeProjectId) {
+  if (!activeProjectId || activeProjectId === 'all') return projects;
+  const selected = projects.filter((p) => p.id === activeProjectId);
+  return selected.length ? selected : projects;
+}
+
 export function scopedProjects(user = currentUser()) {
   if (!state) return [];
-  const list = accessibleProjects(user);
-  // session lagras inte längre i store, så använd 'all' som default
-  return list.filter((p) => p.id === 'all' || true); // alla projekt som användaren har tillgång till
+  return scopeProjectsToSelection(accessibleProjects(user), sessionPrefs.activeProjectId);
 }
 
 export function can(action, user = currentUser()) {
@@ -483,6 +500,10 @@ export const actions = {
       : api('/api/users', { method: 'POST', body: JSON.stringify(data) });
   },
 
+  deleteUser(id) {
+    return api(`/api/users/${id}`, { method: 'DELETE' });
+  },
+
   upsertTemplate(data) {
     return data.id
       ? api(`/api/templates/${data.id}`, { method: 'PUT', body: JSON.stringify(data) })
@@ -518,8 +539,8 @@ export const actions = {
     return api(`/api/photos/${entityType}/${entityId}/${photoId}`, { method: 'DELETE' });
   },
 
-  addDrawing(file) {
-    return api('/api/drawings', { method: 'POST', body: JSON.stringify(file) });
+  addDrawing(data) {
+    return api('/api/drawings', { method: 'POST', body: JSON.stringify(data) });
   },
 
   deleteDrawing(id) {
@@ -549,9 +570,35 @@ export const photosFor = (entityType, entityId) => {
   return state.photos?.[key] ?? [];
 };
 
+// Canonical drawing shape is flat; older records nested the file
+// fields under `file`. Normalize on read so old data still renders
+// (the server also normalizes on sync; this is belt and braces).
+export function normalizeDrawing(drawing) {
+  if (!drawing || typeof drawing !== 'object') return drawing;
+  const file = (drawing.file && typeof drawing.file === 'object') ? drawing.file : {};
+  const { file: _nested, ...rest } = drawing;
+  const name = rest.name ?? file.name ?? '';
+  const type = rest.type ?? file.type ?? '';
+  const ext = String(name).toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? '';
+  const category = ['pdf', 'ifc', 'other'].includes(rest.category)
+    ? rest.category
+    : (ext === 'pdf' ? 'pdf'
+      : ext === 'ifc' ? 'ifc'
+        : type === 'application/pdf' ? 'pdf'
+          : (type === 'application/x-step' || type === 'application/ifc' ? 'ifc' : 'other'));
+  return {
+    ...rest,
+    name,
+    type,
+    size: rest.size ?? file.size ?? null,
+    dataUrl: rest.dataUrl ?? file.dataUrl ?? '',
+    category,
+  };
+}
+
 export const drawingsFor = (projectId = null) => {
   if (!state) return [];
-  const list = state.drawings ?? [];
+  const list = (state.drawings ?? []).map(normalizeDrawing);
   if (!projectId || projectId === 'all') return list;
   return list.filter((d) => d.projectId === projectId);
 };

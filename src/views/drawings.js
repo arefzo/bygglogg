@@ -8,12 +8,12 @@ import {
   drawingsFor,
   getState,
   projectName,
-  scopedProjects,
   session,
   setSession,
   userName,
 } from '../store.js';
-import { badge, esc, formatDateTime, openDialog, toast } from '../ui.js';
+import { badge, esc, formatDate, formatDateTime, toast } from '../ui.js';
+import { readAsDataUrl } from '../image.js';
 import { icon } from '../icons.js';
 
 const MAX_FILE_MB = 25;
@@ -21,9 +21,13 @@ const MAX_FILE_MB = 25;
 export function renderDrawings() {
   const state = getState();
   const user = currentUser();
-  const projects = scopedProjects(user);
-  const projectIds = projects.map((project) => project.id);
-  const activeProjectId = session.activeProjectId ?? 'all';
+  // The selector lists every accessible project; the shared
+  // activeProjectId only narrows which drawings are shown. (Using
+  // scopedProjects here would hide the other options once one
+  // project is selected.)
+  const projects = accessibleProjects(user);
+  const selected = session.activeProjectId ?? 'all';
+  const activeProjectId = projects.some((project) => project.id === selected) ? selected : 'all';
   const drawings = drawingsFor(activeProjectId !== 'all' ? activeProjectId : null);
 
   const pdfs = drawings.filter((d) => d.category === 'pdf');
@@ -37,7 +41,7 @@ export function renderDrawings() {
       <div>
         <div class="eyebrow">Dokumenthantering</div>
         <h1>Ritningar</h1>
-        <p class="page-sub">Ladda upp, ordna och öppna ritningar och dokument (PDF, IFC och andra filer) per projekt. Filarna sparas lokalt i webbläsaren.</p>
+        <p class="page-sub">Ladda upp, ordna och öppna ritningar och dokument (PDF, IFC och andra filer) per projekt. Filerna sparas på servern.</p>
       </div>
       <div class="page-actions">
         <div class="topbar-field" style="margin-right:8px">
@@ -47,7 +51,7 @@ export function renderDrawings() {
             ${projects
               .map(
                 (project) =>
-                  `<option value="${project.id}"${project.id === activeProjectId ? ' selected' : ''}>${esc(`${project.number} · ${project.name}`)}</option>`,
+                  `<option value="${esc(project.id)}"${project.id === activeProjectId ? ' selected' : ''}>${esc(`${project.number} · ${project.name}`)}</option>`,
               )
               .join('')}
           </select>
@@ -61,7 +65,7 @@ export function renderDrawings() {
         <span class="kpi-accent steel"></span>
         <div class="kpi-label">Alla ritningar</div>
         <div class="kpi-value">${drawings.length}</div>
-        <div class="kpi-meta">${projectIds.length === 1 ? projectName(activeProjectId) : 'alla projekt'}</div>
+        <div class="kpi-meta">${activeProjectId !== 'all' ? esc(projectName(activeProjectId)) : 'alla projekt'}</div>
       </div>
       <div class="kpi">
         <span class="kpi-accent"></span>
@@ -109,8 +113,8 @@ export function renderDrawings() {
                             <div class="table-actions">
                               ${isPdf
                                 ? `<a href="${esc(drawing.dataUrl)}" target="_blank" rel="noopener" class="btn btn-ghost btn-icon btn-sm" title="Öppna PDF" aria-label="Öppna PDF">${icon('download', 14)}</a>`
-                                : `<button class="btn btn-ghost btn-icon btn-sm" data-download-drawing="${drawing.id}" title="Ladda ner" aria-label="Ladda ner">${icon('download', 14)}</button>`}
-                              <button class="btn btn-danger btn-icon btn-sm" data-delete-drawing="${drawing.id}" title="Ta bort" aria-label="Ta bort fil">${icon('trash', 14)}</button>
+                                : `<button class="btn btn-ghost btn-icon btn-sm" data-download-drawing="${esc(drawing.id)}" title="Ladda ner" aria-label="Ladda ner">${icon('download', 14)}</button>`}
+                              <button class="btn btn-danger btn-icon btn-sm" data-delete-drawing="${esc(drawing.id)}" title="Ta bort" aria-label="Ta bort fil">${icon('trash', 14)}</button>
                             </div>
                           </td>
                         </tr>`;
@@ -125,13 +129,13 @@ export function renderDrawings() {
     </section>
 
     ${canUpload
-      ? `<section class="card">
+      ? `<section class="card" data-upload-card>
           <div class="card-head"><h2>Ladda upp ny fil</h2></div>
           <div class="card-body stack" style="gap:10px">
             <div class="field">
               <label class="field-label" for="drawing-file">Välj fil (PDF, IFC eller annat)</label>
-              <input id="drawing-file" type="file" class="input" accept=".pdf,.ifc,.dwg,.dxf,.png,.jpg,.jpeg" data-drawing-file />
-              <span class="hint">Max ${MAX_FILE_MB} MB per fil. PDF öppnas direkt i webbläsaren; IFC laddas ner och öppnas i en BIM-visare.</span>
+              <input id="drawing-file" type="file" class="input" accept=".pdf,.ifc,.dwg,.dxf,.png,.jpg,.jpeg,.gif,.webp" multiple data-drawing-file />
+              <span class="hint">Max ${MAX_FILE_MB} MB per fil. Välj ett projekt ovan innan du laddar upp. PDF öppnas direkt i webbläsaren; IFC laddas ner och öppnas i en BIM-visare.</span>
             </div>
             <button class="btn btn-primary" data-save-drawing>Ladda upp</button>
           </div>
@@ -165,28 +169,26 @@ export function mountDrawings(root) {
 
   root.querySelectorAll('[data-download-drawing]').forEach((button) => {
     button.addEventListener('click', () => {
-      const drawings = getState().drawings ?? [];
-      const drawing = drawings.find((d) => d.id === button.dataset.downloadDrawing);
+      const drawing = drawingsFor(null).find((d) => d.id === button.dataset.downloadDrawing);
       if (!drawing) return;
       const link = document.createElement('a');
       link.href = drawing.dataUrl;
       link.download = drawing.name;
       link.click();
-      toast(`Laddar ner ${esc(drawing.name)}.`);
+      toast(`Laddar ner ${drawing.name}.`);
     });
   });
 
   root.querySelectorAll('[data-delete-drawing]').forEach((button) => {
     button.addEventListener('click', async () => {
-      const drawings = getState().drawings ?? [];
-      const drawing = drawings.find((d) => d.id === button.dataset.deleteDrawing);
+      const drawing = drawingsFor(null).find((d) => d.id === button.dataset.deleteDrawing);
       if (!drawing) return;
       if (!window.confirm(`Ta bort filen ${drawing.name}?`)) return;
       try {
         await actions.deleteDrawing(drawing.id);
         toast('Fil borttagen.');
       } catch (e) {
-        toast('Kunde inte ta bort filen.', 'bad');
+        toast(e?.message || 'Kunde inte ta bort filen.', 'bad');
       }
     });
   });
@@ -194,38 +196,78 @@ export function mountDrawings(root) {
   if (!canUpload) return;
 
   const fileInput = root.querySelector('[data-drawing-file]');
-  root.querySelector('[data-save-drawing]')?.addEventListener('click', () => {
+  root.querySelector('[data-new-drawing]')?.addEventListener('click', () => {
+    root.querySelector('[data-upload-card]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    fileInput?.focus();
+  });
+
+  const saveButton = root.querySelector('[data-save-drawing]');
+  saveButton?.addEventListener('click', async () => {
     const files = [...(fileInput.files ?? [])];
     if (!files.length) {
       toast('Välj minst en fil.', 'bad');
       return;
     }
+    const projectId = session.activeProjectId ?? 'all';
+    const accessible = accessibleProjects(currentUser());
+    if (!projectId || projectId === 'all' || !accessible.some((project) => project.id === projectId)) {
+      toast('Välj ett projekt för filerna innan du laddar upp.', 'bad');
+      return;
+    }
+    saveButton.disabled = true;
     let uploaded = 0;
-    for (const file of files) {
-      if (file.size > MAX_FILE_MB * 1024 * 1024) {
-        toast(`${file.name} är för stor (max ${MAX_FILE_MB} MB).`, 'bad');
-        continue;
-      }
-      const reader = new FileReader();
-      reader.onload = async () => {
+    try {
+      for (const file of files) {
         try {
+          if (file.size > MAX_FILE_MB * 1024 * 1024) {
+            throw new Error(`Filen är för stor (max ${MAX_FILE_MB} MB).`);
+          }
+          const type = drawingMime(file);
+          let dataUrl = await readAsDataUrl(file);
+          // FileReader leaves the MIME empty for IFC/DWG/DXF on many
+          // systems; stamp the type we derived from the extension.
+          if (/^data:;base64,/.test(dataUrl)) {
+            dataUrl = dataUrl.replace(/^data:;base64,/, `data:${type};base64,`);
+          }
           await actions.addDrawing({
-            projectId: session.activeProjectId ?? 'all',
-            file: { dataUrl: reader.result, name: file.name, type: file.type, size: file.size },
+            projectId,
+            name: file.name,
+            type,
+            size: file.size,
+            dataUrl,
           });
           uploaded += 1;
-          if (uploaded === files.filter((f) => f.size <= MAX_FILE_MB * 1024 * 1024).length) {
-            toast(`${uploaded} fil${uploaded === 1 ? '' : 'er'} uppladdad${uploaded === 1 ? '' : 'a'}.`, 'ok');
-            fileInput.value = '';
-          }
         } catch (e) {
-          toast('Kunde inte ladda upp filen.', 'bad');
+          toast(`${file.name}: ${e?.message || 'Kunde inte ladda upp filen.'}`, 'bad');
         }
-      };
-      reader.onerror = () => {
-        toast(`Kunde inte läsa ${file.name}.`, 'bad');
-      };
-      reader.readAsDataURL(file);
+      }
+      if (uploaded) {
+        toast(
+          uploaded === 1 ? '1 fil uppladdad.' : `${uploaded} filer uppladdade.`,
+          uploaded === files.length ? 'ok' : 'bad',
+        );
+      }
+      if (uploaded === files.length) fileInput.value = '';
+    } finally {
+      saveButton.disabled = false;
     }
   });
+}
+
+const EXT_MIMES = {
+  pdf: 'application/pdf',
+  ifc: 'application/octet-stream',
+  dwg: 'application/octet-stream',
+  dxf: 'application/octet-stream',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+};
+
+function drawingMime(file) {
+  if (file.type) return file.type;
+  const ext = file.name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? '';
+  return EXT_MIMES[ext] ?? 'application/octet-stream';
 }

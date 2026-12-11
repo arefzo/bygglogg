@@ -95,6 +95,7 @@ test('server data persists, syncs between clients, and keeps multi-device sessio
   assert.equal('passwordHash' in user, false);
   assert.equal('sessionToken' in user, false);
   assert.equal('sessionTokens' in user, false);
+  assert.equal('sessions' in user, false);
 
   const initial = await authenticated('/api/sync', firstDeviceToken);
   const initialSnapshot = await initial.json();
@@ -106,22 +107,25 @@ test('server data persists, syncs between clients, and keeps multi-device sessio
     body: JSON.stringify({ id, name: `Project ${id}` }),
   })));
   assert.deepEqual(writes.map((response) => response.status), [201, 201]);
+  // IDs are generated server-side; client-supplied ids are ignored.
+  const [project1, project2] = await Promise.all(writes.map((response) => response.json()));
+  assert.notEqual(project1.id, 'p1');
+  assert.notEqual(project2.id, 'p2');
   const templateResponse = await authenticated('/api/templates', firstDeviceToken, {
     method: 'POST',
     body: JSON.stringify({
-      id: 'safety-template',
       name: 'Safety check',
       items: [{ id: 'point-1', group: 'Site safety', label: 'Access is clear' }],
     }),
   });
   assert.equal(templateResponse.status, 201);
+  const template = await templateResponse.json();
 
   const inspectionResponse = await authenticated('/api/inspections', firstDeviceToken, {
     method: 'POST',
     body: JSON.stringify({
-      id: 'inspection-1',
-      templateId: 'safety-template',
-      projectId: 'p1',
+      templateId: template.id,
+      projectId: project1.id,
       date: '2026-11-13',
       title: 'Weekly safety check',
       inspectorId: user.id,
@@ -143,8 +147,7 @@ test('server data persists, syncs between clients, and keeps multi-device sessio
   const entryResponse = await authenticated('/api/entries', firstDeviceToken, {
     method: 'POST',
     body: JSON.stringify({
-      id: 'entry-multiselect',
-      projectId: 'p1',
+      projectId: project1.id,
       type: 'arbete',
       types: ['arbete', 'material', 'besok'],
       text: 'Multiple daybook categories',
@@ -152,6 +155,7 @@ test('server data persists, syncs between clients, and keeps multi-device sessio
     }),
   });
   assert.equal(entryResponse.status, 201);
+  const createdEntry = await entryResponse.json();
 
   const sharedInspectionSnapshot = await authenticated('/api/sync', secondDeviceToken);
   const sharedInspectionData = (await sharedInspectionSnapshot.json()).data;
@@ -159,14 +163,14 @@ test('server data persists, syncs between clients, and keeps multi-device sessio
   assert.equal(sharedInspection.status, 'signerad');
   assert.equal(sharedInspection.signedBy, user.id);
   assert.ok(sharedInspection.signedAt);
-  const sharedEntry = sharedInspectionData.entries.find((item) => item.id === 'entry-multiselect');
+  const sharedEntry = sharedInspectionData.entries.find((item) => item.id === createdEntry.id);
   assert.deepEqual(sharedEntry.types, ['arbete', 'material', 'besok']);
 
   const unchanged = await authenticated(`/api/sync?since=${initialSnapshot.revision}`, secondDeviceToken);
   assert.equal(unchanged.status, 200);
   const changedSnapshot = await unchanged.json();
   assert.ok(changedSnapshot.revision > initialSnapshot.revision);
-  assert.deepEqual(changedSnapshot.data.projects.map((project) => project.id).sort(), ['p1', 'p2']);
+  assert.deepEqual(changedSnapshot.data.projects.map((project) => project.id).sort(), [project1.id, project2.id].sort());
 
   const savedFile = JSON.parse(await readFile(join(dataDir, 'data.json'), 'utf8'));
   assert.equal(savedFile.projects.length, 2);
@@ -174,5 +178,5 @@ test('server data persists, syncs between clients, and keeps multi-device sessio
   output = '';
   await startServer();
   const afterRestart = await authenticated('/api/sync', secondDeviceToken);
-  assert.deepEqual((await afterRestart.json()).data.projects.map((project) => project.id).sort(), ['p1', 'p2']);
+  assert.deepEqual((await afterRestart.json()).data.projects.map((project) => project.id).sort(), [project1.id, project2.id].sort());
 });

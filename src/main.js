@@ -123,7 +123,7 @@ function shell(route, viewHtml) {
                   ${projects
                     .map(
                       (project) =>
-                        `<option value="${project.id}"${
+                        `<option value="${esc(project.id)}"${
                           sessionPrefs.activeProjectId === project.id ? ' selected' : ''
                         }>${esc(`${project.number} · ${project.name}`)}</option>`,
                     )

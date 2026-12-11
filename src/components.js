@@ -11,10 +11,12 @@ import {
   getState,
   photosFor,
   projectName,
+  refreshState,
   sessionPrefs,
   userName,
 } from './store.js';
 import { esc, openDialog, toast } from './ui.js';
+import { prepareImageUpload } from './image.js';
 
 export function projectOptions(selectedId, { all = false, user = currentUser() } = {}) {
   const projects = accessibleProjects(user);
@@ -24,7 +26,7 @@ export function projectOptions(selectedId, { all = false, user = currentUser() }
   }
   projects.forEach((project) => {
     options.push(
-      `<option value="${project.id}"${project.id === selectedId ? ' selected' : ''}>${esc(
+      `<option value="${esc(project.id)}"${project.id === selectedId ? ' selected' : ''}>${esc(
         `${project.number} · ${project.name}`,
       )}</option>`,
     );
@@ -36,7 +38,7 @@ export function activityOptions(selectedId) {
   return getState()
     .activities.map(
       (activity) =>
-        `<option value="${activity.id}"${activity.id === selectedId ? ' selected' : ''}>${esc(
+        `<option value="${esc(activity.id)}"${activity.id === selectedId ? ' selected' : ''}>${esc(
           activity.name,
         )}</option>`,
     )
@@ -48,7 +50,7 @@ export function userOptions(selectedId) {
     .users.filter((user) => user.active)
     .map(
       (user) =>
-        `<option value="${user.id}"${user.id === selectedId ? ' selected' : ''}>${esc(
+        `<option value="${esc(user.id)}"${user.id === selectedId ? ' selected' : ''}>${esc(
           user.name,
         )}</option>`,
     )
@@ -318,7 +320,7 @@ export function openTimeDialog(report = null, { onSaved, defaults = {} } = {}) {
               <label for="td-user">Utförare</label>
               <select id="td-user" class="select" name="userId">${userOptions(selectedUser)}</select>
             </div>`
-          : `<input type="hidden" name="userId" value="${selectedUser}" />`
+          : `<input type="hidden" name="userId" value="${esc(selectedUser)}" />`
       }
       ${
         manager
@@ -435,7 +437,7 @@ export function photoRollHtml(entityType, entityId) {
         <div class="row" style="gap:8px;align-items:center">
           <input type="file" class="input" accept="image/*" capture="environment"
             multiple data-photo-input style="width:auto;flex:0 1 auto" />
-          <span class="hint">Max ${MAX_IMAGE_MB} MB per bild. Foton sparas lokalt i webbläsaren.</span>
+          <span class="hint">Max ${MAX_IMAGE_MB} MB per bild efter automatisk komprimering. Foton sparas på servern.</span>
         </div>
       </div>
       <div class="photo-grid" style="grid-column:1/-1">
@@ -447,11 +449,11 @@ export function photoRollHtml(entityType, entityId) {
 
 function photoCard(photo, entityType, entityId) {
   return `
-    <div class="photo-card" data-photo="${photo.id}">
+    <div class="photo-card" data-photo="${esc(photo.id)}">
       <img src="${esc(photo.dataUrl)}" alt="${esc(photo.name)}" loading="lazy" />
       <div class="photo-foot">
         <span class="photo-name" title="${esc(photo.name)}">${esc(photo.name)}</span>
-        <button type="button" class="btn btn-ghost btn-icon btn-sm" data-remove-photo="${photo.id}"
+        <button type="button" class="btn btn-ghost btn-icon btn-sm" data-remove-photo="${esc(photo.id)}"
           title="Ta bort foto" aria-label="Ta bort foto">
           ${icon('trash', 14)}
         </button>
@@ -469,29 +471,41 @@ export function mountPhotoRoll(root, entityType, entityId) {
   const input = roll.querySelector('[data-photo-input]');
   input.addEventListener('change', async (event) => {
     const files = [...(event.target.files ?? [])];
-    for (const file of files) {
-      if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
-        toast(`${file.name} är för stor (max ${MAX_IMAGE_MB} MB).`, 'bad');
-        continue;
+    if (!files.length) return;
+    input.disabled = true;
+    let uploaded = 0;
+    try {
+      for (const file of files) {
+        try {
+          const prepared = await prepareImageUpload(file);
+          await actions.addPhoto(entityType, entityId, prepared);
+          uploaded += 1;
+        } catch (e) {
+          toast(`${file.name}: ${e?.message || 'Kunde inte ladda upp fotot.'}`, 'bad');
+        }
       }
-      try {
-        const dataUrl = await readAsDataUrl(file);
-        actions.addPhoto(entityType, entityId, { dataUrl, name: file.name, type: file.type, size: file.size });
-        toast('Foto tillagt.', 'ok');
-      } catch {
-        toast('Kunde inte läsa filen.', 'bad');
+      if (uploaded) {
+        await refreshState().catch(() => {});
+        renderPhotoRoll(root, entityType, entityId);
+        toast(uploaded === 1 ? 'Foto tillagt.' : `${uploaded} foton tillagda.`, 'ok');
       }
+      if (uploaded === files.length) input.value = '';
+    } finally {
+      input.disabled = false;
     }
-    input.value = '';
-    renderPhotoRoll(root, entityType, entityId);
   });
 
-  roll.addEventListener('click', (event) => {
+  roll.addEventListener('click', async (event) => {
     const remove = event.target.closest('[data-remove-photo]');
     if (remove) {
-      actions.removePhoto(entityType, entityId, remove.dataset.removePhoto);
-      toast('Foto borttaget.');
-      renderPhotoRoll(root, entityType, entityId);
+      try {
+        await actions.removePhoto(entityType, entityId, remove.dataset.removePhoto);
+        await refreshState().catch(() => {});
+        renderPhotoRoll(root, entityType, entityId);
+        toast('Foto borttaget.');
+      } catch (e) {
+        toast(e?.message || 'Kunde inte ta bort fotot.', 'bad');
+      }
       return;
     }
     const card = event.target.closest('[data-photo]');
@@ -509,15 +523,6 @@ export function renderPhotoRoll(root, entityType, entityId) {
   grid.innerHTML = photos.length
     ? photos.map((photo) => photoCard(photo, entityType, entityId)).join('')
     : `<div class=\"empty small\" style=\"padding:10px\">Inga foton ännu. Ta ett foto eller välj en fil.</div>`;
-}
-
-function readAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 }
 
 function openLightbox(src, title) {

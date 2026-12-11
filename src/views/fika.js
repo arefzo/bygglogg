@@ -14,6 +14,7 @@ import {
 } from '../store.js';
 import { badge, esc, formatDate, formatDateTime, openDialog, toast } from '../ui.js';
 import { icon } from '../icons.js';
+import { prepareImageUpload } from '../image.js';
 
 export function renderFika() {
   const state = getState();
@@ -105,10 +106,10 @@ function fikaRow(item, isDone) {
   const assigned = item.assignedTo ? userName(item.assignedTo) : '–';
   const overdue = !item.done && item.deadline && new Date(item.deadline) < new Date();
   return `
-    <div class="fika-item${isDone ? ' fika-done' : ''}${overdue ? ' fika-overdue' : ''}" data-fika="${item.id}">
+    <div class="fika-item${isDone ? ' fika-done' : ''}${overdue ? ' fika-overdue' : ''}" data-fika="${esc(item.id)}">
       <div class="fika-head row-between">
         <label class="check fika-check">
-          <input type="checkbox" data-toggle-fika="${item.id}"${item.done ? ' checked' : ''} />
+          <input type="checkbox" data-toggle-fika="${esc(item.id)}"${item.done ? ' checked' : ''} />
           <span>${esc(item.title)}</span>
         </label>
         ${overdue ? badge('Förfallen', 'bad') : badge(item.deadline ? `Senast ${esc(formatDate(item.deadline, { weekday: false }))}` : 'Inget datum', 'muted')}
@@ -120,9 +121,9 @@ function fikaRow(item, isDone) {
       </div>
       ${item.description ? `<div class="fika-desc small muted" style="margin-top:6px">${esc(item.description)}</div>` : ''}
       <div class="fika-actions row" style="margin-top:8px;gap:6px">
-        ${item.image ? `<button class="btn btn-ghost btn-sm" data-view-fika-image="${item.id}" title="Visa bild" aria-label="Visa bild">${icon('image', 14)} Visa bild</button>` : ''}
-        ${canManageFika(item) ? `<button class="btn btn-ghost btn-sm" data-edit-fika="${item.id}" title="Redigera" aria-label="Redigera">${icon('edit', 14)} Redigera</button>
-        <button class="btn btn-danger btn-icon btn-sm" data-delete-fika="${item.id}" title="Ta bort" aria-label="Ta bort">${icon('trash', 14)}</button>` : ''}
+        ${item.image ? `<button class="btn btn-ghost btn-sm" data-view-fika-image="${esc(item.id)}" title="Visa bild" aria-label="Visa bild">${icon('image', 14)} Visa bild</button>` : ''}
+        ${canManageFika(item) ? `<button class="btn btn-ghost btn-sm" data-edit-fika="${esc(item.id)}" title="Redigera" aria-label="Redigera">${icon('edit', 14)} Redigera</button>
+        <button class="btn btn-danger btn-icon btn-sm" data-delete-fika="${esc(item.id)}" title="Ta bort" aria-label="Ta bort">${icon('trash', 14)}</button>` : ''}
       </div>
     </div>
   `;
@@ -204,7 +205,7 @@ function fikaDialog(item = null) {
           ${users
             .map(
               (u) =>
-                `<option value="${u.id}"${(item?.assignedTo ?? '') === u.id ? ' selected' : ''}>${esc(u.name)} · ${esc(u.role)}</option>`,
+                `<option value="${esc(u.id)}"${(item?.assignedTo ?? '') === u.id ? ' selected' : ''}>${esc(u.name)} · ${esc(u.role)}</option>`,
             )
             .join('')}
         </select>
@@ -216,7 +217,7 @@ function fikaDialog(item = null) {
           ${projects
             .map(
               (p) =>
-                `<option value="${p.id}"${(item?.projectId ?? '') === p.id ? ' selected' : ''}>${esc(`${p.number} · ${p.name}`)}</option>`,
+                `<option value="${esc(p.id)}"${(item?.projectId ?? '') === p.id ? ' selected' : ''}>${esc(`${p.number} · ${p.name}`)}</option>`,
             )
             .join('')}
         </select>
@@ -228,8 +229,8 @@ function fikaDialog(item = null) {
       <div class="field span-2">
         <label class="field-label">Bild <span class="muted">(valfritt foto av uppgiften)</span></label>
         <div class="row" style="gap:8px;align-items:center">
-          <input type="file" class="input" accept="image/*" multiple data-fika-image style="width:auto;flex:0 1 auto" />
-          <span class="hint">Max 5 MB per bild.</span>
+          <input type="file" class="input" accept="image/*" data-fika-image style="width:auto;flex:0 1 auto" />
+          <span class="hint">Max 5 MB per bild efter automatisk komprimering.</span>
         </div>
         ${item?.image ? `<img src="${esc(item.image)}" class="fika-preview-img" style="margin-top:8px;border:1px solid var(--line);border-radius:var(--radius-sm)" alt="Nuvarande bild" />` : ''}
       </div>
@@ -250,51 +251,19 @@ function fikaDialog(item = null) {
       }
       const fileInput = form.querySelector('[data-fika-image]');
       let image = item?.image ?? null;
-      if (fileInput?.files?.length) {
-        const file = fileInput.files[0];
-        if (file.size > 5 * 1024 * 1024) {
-          toast('Bilden är för stor (max 5 MB).', 'bad');
-          return false;
-        }
-        const reader = new FileReader();
-        reader.onload = async () => {
-          const payload = {
-            title: data.title.trim(),
-            description: data.description ?? '',
-            assignedTo: data.assignedTo ?? '',
-            projectId: data.projectId ?? '',
-            deadline: data.deadline ?? '',
-            image: reader.result,
-          };
-          try {
-            if (item) {
-              await actions.updateFika(item.id, payload);
-              toast('Uppgiften uppdaterad.', 'ok');
-            } else {
-              await actions.addFika(payload);
-              toast('Uppgiften skapad.', 'ok');
-            }
-            const dlg = document.querySelector('dialog[open]');
-            if (dlg) dlg.close();
-          } catch (e) {
-            toast('Kunde inte spara uppgiften.', 'bad');
-          }
-        };
-        reader.onerror = () => {
-          toast('Kunde inte läsa bilden.', 'bad');
-        };
-        reader.readAsDataURL(file);
-        return false;
-      }
-      const payload = {
-        title: data.title.trim(),
-        description: data.description ?? '',
-        assignedTo: data.assignedTo ?? '',
-        projectId: data.projectId ?? '',
-        deadline: data.deadline ?? '',
-        image,
-      };
       try {
+        if (fileInput?.files?.length) {
+          const prepared = await prepareImageUpload(fileInput.files[0]);
+          image = prepared.dataUrl;
+        }
+        const payload = {
+          title: data.title.trim(),
+          description: data.description ?? '',
+          assignedTo: data.assignedTo ?? '',
+          projectId: data.projectId ?? '',
+          deadline: data.deadline ?? '',
+          image,
+        };
         if (item) {
           await actions.updateFika(item.id, payload);
           toast('Uppgiften uppdaterad.', 'ok');
@@ -302,11 +271,11 @@ function fikaDialog(item = null) {
           await actions.addFika(payload);
           toast('Uppgiften skapad.', 'ok');
         }
+        return true;
       } catch (e) {
-        toast('Kunde inte spara uppgiften.', 'bad');
+        toast(e?.message || 'Kunde inte spara uppgiften.', 'bad');
         return false;
       }
-      return true;
     },
   });
 }

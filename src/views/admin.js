@@ -26,14 +26,14 @@ function pageHead(activeTab, counts) {
       <div>
         <div class="eyebrow">Administration</div>
         <h1>Admin</h1>
-        <p class="page-sub">${counts.projects} projekt · ${counts.users} användare · ${counts.templates} rondmallar. Allt sparas lokalt i webbläsaren.</p>
+        <p class="page-sub">${counts.projects} projekt · ${counts.users} användare · ${counts.templates} rondmallar. Allt sparas på servern.</p>
       </div>
       <div class="page-actions">${tabAction(activeTab)}</div>
     </header>
     <div class="tabs">
       ${TABS.map(
         (tab) =>
-          `<a class="tab${tab.id === activeTab ? ' active' : ''}" href="#/admin/${tab.id}">${esc(
+          `<a class="tab${tab.id === activeTab ? ' active' : ''}" href="#/admin/${esc(tab.id)}">${esc(
             tab.label,
           )}</a>`,
       ).join('')}
@@ -162,7 +162,7 @@ function projectsTab() {
                     }</td>
                     <td>
                       <div class="table-actions">
-                        <button class="btn btn-ghost btn-icon btn-sm" data-edit-project="${project.id}" title="Redigera" aria-label="Redigera projekt">${icon('edit', 14)}</button>
+                        <button class="btn btn-ghost btn-icon btn-sm" data-edit-project="${esc(project.id)}" title="Redigera" aria-label="Redigera projekt">${icon('edit', 14)}</button>
                       </div>
                     </td>
                   </tr>`,
@@ -224,7 +224,7 @@ function userDialog(user = null) {
         ${projects
           .map(
             (project) => `<label class="check">
-              <input type="checkbox" name="projectIds" value="${project.id}"${
+              <input type="checkbox" name="projectIds" value="${esc(project.id)}"${
                 user?.projectIds?.includes(project.id) ? ' checked' : ''
               } />
               <span>${esc(`${project.number} · ${project.name}`)}</span>
@@ -292,7 +292,7 @@ function usersTab() {
                         <div class="small muted">${esc(user.email)}</div>
                       </td>
                       <td>
-                        <select class="select input-sm" data-user-role="${user.id}" aria-label="Roll för ${esc(user.name)}">
+                        <select class="select input-sm" data-user-role="${esc(user.id)}" aria-label="Roll för ${esc(user.name)}">
                           ${Object.entries(ROLES)
                             .map(
                               ([value, role]) =>
@@ -320,8 +320,8 @@ function usersTab() {
                       }</td>
                       <td>
                         <div class="table-actions">
-                          <button class="btn btn-ghost btn-icon btn-sm" data-edit-user="${user.id}" title="Redigera" aria-label="Redigera användare">${icon('edit', 14)}</button>
-                          <button class="btn btn-danger btn-icon btn-sm" data-delete-user="${user.id}" title="Ta bort" aria-label="Ta bort användare">${icon('trash', 14)}</button>
+                          <button class="btn btn-ghost btn-icon btn-sm" data-edit-user="${esc(user.id)}" title="Redigera" aria-label="Redigera användare">${icon('edit', 14)}</button>
+                          <button class="btn btn-danger btn-icon btn-sm" data-delete-user="${esc(user.id)}" title="Ta bort" aria-label="Ta bort användare">${icon('trash', 14)}</button>
                         </div>
                       </td>
                     </tr>`;
@@ -457,8 +457,8 @@ function templatesTab() {
                   <span>${esc(template.description || 'Ingen beskrivning')} · ${template.items.length} punkter · ${groups.size} grupper</span>
                 </div>
                 <div class="table-actions">
-                  <button class="btn btn-sm" data-edit-template="${template.id}">Redigera</button>
-                  <button class="btn btn-danger btn-icon btn-sm" data-delete-template="${template.id}" title="Ta bort" aria-label="Ta bort mall">${icon('trash', 14)}</button>
+                  <button class="btn btn-sm" data-edit-template="${esc(template.id)}">Redigera</button>
+                  <button class="btn btn-danger btn-icon btn-sm" data-delete-template="${esc(template.id)}" title="Ta bort" aria-label="Ta bort mall">${icon('trash', 14)}</button>
                 </div>
               </div>`;
             })
@@ -526,11 +526,11 @@ function activitiesTab() {
                         : badge('Intern', 'muted')
                     }</td>
                     <td><div class="table-actions">
-                      <button class="btn btn-ghost btn-icon btn-sm" data-toggle-activity="${activity.id}" title="Växla debiterbarhet" aria-label="Växla debiterbarhet">${icon(
+                      <button class="btn btn-ghost btn-icon btn-sm" data-toggle-activity="${esc(activity.id)}" title="Växla debiterbarhet" aria-label="Växla debiterbarhet">${icon(
                         'refresh',
                         14,
                       )}</button>
-                      <button class="btn btn-ghost btn-icon btn-sm" data-delete-activity="${activity.id}" title="Ta bort" aria-label="Ta bort aktivitet">${icon('trash', 14)}</button>
+                      <button class="btn btn-ghost btn-icon btn-sm" data-delete-activity="${esc(activity.id)}" title="Ta bort" aria-label="Ta bort aktivitet">${icon('trash', 14)}</button>
                     </div></td>
                   </tr>`,
                 )
@@ -652,7 +652,7 @@ export function mountAdmin(root, tab = 'projekt') {
           window.dispatchEvent(new Event('hashchange'));
         }
       } catch (e) {
-        toast('Kunde inte ta bort användaren.', 'bad');
+        toast(e?.message || 'Kunde inte ta bort användaren.', 'bad');
       }
     });
   });
